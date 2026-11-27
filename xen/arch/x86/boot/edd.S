@@ -163,11 +163,11 @@ edd_next:
 .Ledd_done:
         ret
 
-GLOBAL(boot_edd_info_nr)
+GLOBAL_COPY(boot_edd_info_nr)
         .byte   0
-GLOBAL(boot_mbr_signature_nr)
+GLOBAL_COPY(boot_mbr_signature_nr)
         .byte   0
-GLOBAL(boot_mbr_signature)
+GLOBAL_COPY(boot_mbr_signature)
         .fill   EDD_MBR_SIG_MAX*8,1,0
-GLOBAL(boot_edd_info)
+GLOBAL_COPY(boot_edd_info)
         .fill   EDD_INFO_MAX * (EDDEXTSIZE + EDDPARMSIZE), 1, 0

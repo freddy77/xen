@@ -93,7 +93,7 @@ bogus_real_magic:
         .align 4
 real_magic:     .long 0x12345678
 video_mode:     .word 0
-GLOBAL(video_flags)
+GLOBAL_COPY(video_flags)
         .byte 0
 
         .code32

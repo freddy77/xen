@@ -34,6 +34,13 @@
         .long 111b - (off) - .;            \
         .popsection
 
+#define GLOBAL_COPY(sym) \
+        GLOBAL(sym) ; \
+        .pushsection .init.data.multiboot, "aw", @progbits; \
+        .org copy_trampoline_start + (sym - trampoline_start); \
+        GLOBAL(copy_ ## sym); \
+        .popsection
+
 /* Start of the permanent trampoline code. */
 
         .code16
@@ -44,7 +51,7 @@
  *
  * It is entered in Real Mode, with %cs = entry_SIPI16 >> 4 and %ip = 0.
  */
-GLOBAL(entry_SIPI16)
+GLOBAL_COPY(entry_SIPI16)
         mov     %cs,%ax
         mov     %ax,%ds
         movb    $0xA5,bootsym(trampoline_cpu_started)
@@ -141,18 +148,18 @@ gdt_48:
         .long   trampoline_gdt + BOOT_PSEUDORM_DS + 2 - .
         .popsection
 
-GLOBAL(trampoline_misc_enable_off)
+GLOBAL_COPY(trampoline_misc_enable_off)
         .quad   0
 
 /* EFER OR-mask for boot paths.  SCE conditional on PV support, NX added when available. */
-GLOBAL(trampoline_efer)
+GLOBAL_COPY(trampoline_efer)
         .long   EFER_LME | (EFER_SCE * IS_ENABLED(CONFIG_PV)) | \
                 (EFER_NXE * IS_ENABLED(CONFIG_REQUIRE_NX))
 
-GLOBAL(trampoline_xen_phys_start)
+GLOBAL_COPY(trampoline_xen_phys_start)
         .long   0
 
-GLOBAL(trampoline_cpu_started)
+GLOBAL_COPY(trampoline_cpu_started)
         .byte   0
 
 LABEL(trampoline_perm_end, 0)
@@ -271,7 +278,7 @@ vesa_size:
         .word   0,0,0                           /* width x depth x height */
 #endif
 
-GLOBAL(kbd_shift_flags)
+GLOBAL_COPY(kbd_shift_flags)
         .byte   0
 
 rm_idt: .word   256*4-1, 0, 0

@@ -711,9 +711,17 @@ trampoline_setup:
         /* Jump into the relocated trampoline. */
         lret
 
+        .section .init.data.multiboot, "aw", @progbits
+        .align 4
+GLOBAL(copy_trampoline_start)
+
         .section .init.text, "ax", @progbits
 ENTRY(trampoline_start)
 #include "trampoline.S"
 ENTRY(trampoline_end)
+
+        .section .init.data.multiboot, "aw", @progbits
+        .org copy_trampoline_start + (trampoline_end - trampoline_start)
+GLOBAL(copy_trampoline_end)
 
 #include "x86_64.S"

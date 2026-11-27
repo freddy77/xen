@@ -32,7 +32,7 @@ get_memory_map:
         ret
 
         .align  4
-GLOBAL(bios_e820map)
+GLOBAL_COPY(bios_e820map)
         .fill   E820_BIOS_MAX*20,1,0
-GLOBAL(bios_e820nr)
+GLOBAL_COPY(bios_e820nr)
         .long   0
