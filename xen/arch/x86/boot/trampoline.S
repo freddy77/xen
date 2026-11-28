@@ -16,23 +16,9 @@
  * not guaranteed to persist.
  */
 
-/* NB. bootsym() is only usable in real mode, or via BOOT_PSEUDORM_DS. */
+/* NB. bootsym() is usable in real mode, via BOOT_PSEUDORM_DS or via BOOT_DS_BL. */
 #undef bootsym
 #define bootsym(s) ((s)-trampoline_start)
-
-#define bootsym_rel(sym, off, opnd...)     \
-        bootsym(sym),##opnd;               \
-111:;                                      \
-        .pushsection .trampoline_rel, "a"; \
-        .long 111b - (off) - .;            \
-        .popsection
-
-#define bootsym_segrel(sym, off)           \
-        $0,$bootsym(sym);                  \
-111:;                                      \
-        .pushsection .trampoline_seg, "a"; \
-        .long 111b - (off) - .;            \
-        .popsection
 
 /* Start of the permanent trampoline code. */
 
@@ -55,14 +41,19 @@ GLOBAL(entry_SIPI16)
         mov     $X86_CR0_PE, %ebx         # EBX != 0 indicates we are an AP
         mov     %ebx, %cr0                # Alias with CR0.PE for brevity
 
-        ljmpl   $BOOT_CS32,$bootsym_rel(trampoline_protmode_entry,6)
+        ljmpl   $BOOT_CS32_BL, $bootsym(trampoline_protmode_entry)
 
         .code32
 trampoline_protmode_entry:
+        /* This code will use %ebx to detect if BSP or not. */
+
         /* Set up a few descriptors: on entry only CS is guaranteed good. */
-        mov     $BOOT_DS,%eax
-        mov     %eax,%ds
-        mov     %eax,%es
+        mov     $BOOT_DS_BL, %eax
+        mov     %eax, %ds
+        mov     bootsym(trampoline_gdt)+BOOT_DS_BL+1, %eax
+        shr     $8, %eax
+        lea     bootsym(start64)(%eax), %ecx
+        mov     %ecx, bootsym(.Lstart64_jmp) + 1
 
         /* Set up FPU. */
         fninit
@@ -72,13 +63,13 @@ trampoline_protmode_entry:
         mov     %ecx,%cr4
 
         /* Load pagetable base register. */
-        mov     $sym_offs(idle_pg_table),%eax
-        add     bootsym_rel(trampoline_xen_phys_start,4,%eax)
+        mov     $abs_idle_pg_table, %eax
+        add     bootsym(trampoline_xen_phys_start), %eax
         mov     %eax,%cr3
 
         /* Adjust IA32_MISC_ENABLE if needed (for NX enabling below). */
-        mov     bootsym_rel(trampoline_misc_enable_off,4,%esi)
-        mov     bootsym_rel(trampoline_misc_enable_off+4,4,%edi)
+        mov     bootsym(trampoline_misc_enable_off), %esi
+        mov     bootsym(trampoline_misc_enable_off+4), %edi
         mov     %esi,%eax
         or      %edi,%eax
         jz      1f
@@ -99,7 +90,7 @@ trampoline_protmode_entry:
         /* Set up EFER (Extended Feature Enable Register). */
         movl    $MSR_EFER,%ecx
         rdmsr
-        or      bootsym_rel(trampoline_efer, 4, %eax)
+        or      bootsym(trampoline_efer), %eax
         wrmsr
 
         mov     $(X86_CR0_PG | X86_CR0_AM | X86_CR0_WP | X86_CR0_NE |\
@@ -107,12 +98,16 @@ trampoline_protmode_entry:
         mov     %eax,%cr0
 
         /* Now in compatibility mode. Long-jump into 64-bit mode. */
-        ljmp    $BOOT_CS64,$bootsym_rel(start64,6)
+        mov     $BOOT_DS, %eax
+        mov     %eax, %ds
+        mov     %eax, %es
+.Lstart64_jmp:
+        ljmp    $BOOT_CS64,$0
 
         .code64
 start64:
         /* Jump to high mappings. */
-        movabs  $__high_start, %rdi
+        movabs  $(abs___high_start + XEN_VIRT_START), %rdi
         jmpq    *%rdi
 
 #include "video.h"
@@ -122,24 +117,20 @@ start64:
         .word   0
 idt_48: .word   0, 0, 0 # base = limit = 0
 
-trampoline_gdt:
+GLOBAL(trampoline_gdt)
         .word   0                  /* 0x0000: unused (reused for GDTR) */
-gdt_48:
+GLOBAL(gdt_48)
         .word   .Ltrampoline_gdt_end - trampoline_gdt - 1
-        .long   bootsym_rel(trampoline_gdt, 4)
+        .long   0
 
         .quad   0x00cf9b000000ffff /* 0x0008: ring 0 code, 32-bit mode */
         .quad   0x00af9b000000ffff /* 0x0010: ring 0 code, 64-bit mode */
         .quad   0x00cf93000000ffff /* 0x0018: ring 0 data */
-        .quad   0x00009b000000ffff /* 0x0020: real-mode code @ BOOT_TRAMPOLINE */
-        .quad   0x000093000000ffff /* 0x0028: real-mode data @ BOOT_TRAMPOLINE */
+        .quad   0x00009b000001ffff /* 0x0020: real-mode code @ BOOT_TRAMPOLINE */
+        .quad   0x000093000001ffff /* 0x0028: real-mode data @ BOOT_TRAMPOLINE */
+        .quad   0x00cf93000001ffff /* 0x0030: ring 0 data @ BOOT_TRAMPOLINE */
+        .quad   0x00cf9b000001ffff /* 0x0038: ring 0 code, 32-bit mode @ BOOT_TRAMPOLINE */
 .Ltrampoline_gdt_end:
-
-        /* Relocations for trampoline Real Mode segments. */
-        .pushsection .trampoline_rel, "a"
-        .long   trampoline_gdt + BOOT_PSEUDORM_CS + 2 - .
-        .long   trampoline_gdt + BOOT_PSEUDORM_DS + 2 - .
-        .popsection
 
 GLOBAL(trampoline_misc_enable_off)
         .quad   0
@@ -161,10 +152,18 @@ LABEL(trampoline_perm_end, 0)
 
         .code32
 trampoline_boot_cpu_entry:
-        /* Switch to relocated trampoline GDT. */
-        lgdt    bootsym_rel(gdt_48, 4)
+        call    1f
+1:
+        pop     %ebx
+        sub     $bootsym(1b), %ebx
 
-        cmpb    $0,bootsym_rel(skip_realmode,5)
+        /* Switch to relocated trampoline GDT. */
+        lgdt    bootsym(gdt_48)(%ebx)
+
+        mov     $BOOT_DS_BL, %eax
+        mov     %eax, %ds
+
+        cmpb    $0,bootsym(skip_realmode)
         jnz     .Lskip_realmode
 
         /* Load pseudo-real-mode segments. */
@@ -174,6 +173,7 @@ trampoline_boot_cpu_entry:
         mov     %eax,%fs
         mov     %eax,%gs
         mov     %eax,%ss
+        xor     %esp,%esp
 
         /* Switch to pseudo-rm CS, enter real mode, and flush insn queue. */
         mov     %cr0,%eax
@@ -183,9 +183,12 @@ trampoline_boot_cpu_entry:
 1:      mov     %eax,%cr0                 # CR0.PE = 0 (leave protected mode)
 
         /* Load proper real-mode values into %cs, %ds, %es and %ss. */
-        ljmp    bootsym_segrel(1f,2)
-1:      mov     %cs,%ax
-        mov     %ax,%ds
+        mov     bootsym(trampoline_gdt)+BOOT_DS_BL+1, %eax
+        shr     $12, %eax
+        pushw   %ax
+        pushw   $bootsym(1f)
+        lretw
+1:      mov     %ax,%ds
         mov     %ax,%es
         mov     %ax,%ss
 
@@ -236,7 +239,7 @@ trampoline_boot_cpu_entry:
         mov     %eax, %cr0
 
         /* Load proper protected-mode values into all segment registers. */
-        ljmpl   $BOOT_CS32,$bootsym_rel(1f,6)
+        ljmpl   $BOOT_CS32_BL, $bootsym(1f)
         .code32
 1:      mov     $BOOT_DS,%eax
         mov     %eax,%ds

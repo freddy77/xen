@@ -31,6 +31,8 @@
 #define BOOT_DS          0x0018
 #define BOOT_PSEUDORM_CS 0x0020
 #define BOOT_PSEUDORM_DS 0x0028
+#define BOOT_DS_BL       0x0030
+#define BOOT_CS32_BL     0x0038
 
 #define MB2_HT(name)      (MULTIBOOT2_HEADER_TAG_##name)
 #define MB2_TT(name)      (MULTIBOOT2_TAG_TYPE_##name)
@@ -678,9 +680,6 @@ trampoline_setup:
         shr     $PAGE_SHIFT, %ecx                /* %ecx = Slot to write */
         mov     %edx, sym_offs(l1_bootmap)(%esi, %ecx, 8)
 
-        /* Apply relocations to bootstrap trampoline. */
-        call    reloc_trampoline32
-
         /* Do not parse command line on EFI platform here. */
         cmpb    $0, sym_esi(efi_platform)
         jnz     1f
@@ -696,17 +695,14 @@ trampoline_setup:
         call    cmdline_parse_early
 
 1:
+        call    copy_trampoline32
+
         /* Switch to low-memory stack which lives at the end of trampoline region. */
         mov     sym_esi(trampoline_phys), %edi
         lea     TRAMPOLINE_SIZE(%edi), %esp
         lea     trampoline_boot_cpu_entry-trampoline_start(%edi),%eax
         pushl   $BOOT_CS32
         push    %eax
-
-        /* Copy bootstrap trampoline to low memory, below 1MB. */
-        lea     sym_esi(trampoline_start), %esi
-        mov     $((trampoline_end - trampoline_start) / 4),%ecx
-        rep movsl
 
         /* Jump into the relocated trampoline. */
         lret

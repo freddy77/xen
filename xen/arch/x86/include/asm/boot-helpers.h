@@ -8,6 +8,6 @@
 #ifndef X86_BOOT_HELPERS_H
 #define X86_BOOT_HELPERS_H
 
-void reloc_trampoline64(void);
+void copy_trampoline64(void);
 
 #endif /* X86_BOOT_HELPERS_H */

@@ -4,9 +4,9 @@ obj-bin-y += $(obj64)
 
 obj32 := cmdline.32.o
 obj32 += reloc.32.o
-obj32 += reloc-trampoline.32.o
+obj32 += copy-trampoline.32.o
 
-obj64 := reloc-trampoline.o
+obj64 := copy-trampoline.o
 
 nocov-y   += $(obj32) $(obj64)
 noubsan-y += $(obj32) $(obj64)
@@ -81,7 +81,7 @@ cmd_combine = \
               --bin1      $(obj)/built-in-32.base.bin \
               --bin2      $(obj)/built-in-32.offset.bin \
               --map       $(obj)/built-in-32.base.map \
-              --exports   cmdline_parse_early,reloc,reloc_trampoline32 \
+              --exports   cmdline_parse_early,reloc,copy_trampoline32 \
               --output    $@
 
 targets += built-in-32.S

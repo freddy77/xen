@@ -7,8 +7,6 @@
         .equ    wakeup_stack, trampoline_start + PAGE_SIZE
         .local  wakeup_stack
 
-#define wakesym(sym) (sym - entry_S3)
-
 /*
  * acpi_sleep_prepare() programs the S3 wakeup vector to point here.
  *
@@ -24,20 +22,26 @@ ENTRY(entry_S3)
 
         # setup data segment
         movw    %cs, %ax
+        sub     $bootsym(entry_S3) / 16, %ax
         movw    %ax, %ds
         movw    %ax, %ss        # A stack required for BIOS call
-        movw    $wakesym(wakeup_stack), %sp
+        movw    $bootsym(wakeup_stack), %sp
 
         pushl   $0              # Kill dangerous flag early
         popfl
 
+        push    %ds
+        push    $bootsym(1f)
+        lret
+1:
+
         # check magic number
-        movl    wakesym(real_magic), %eax
+        movl    bootsym(real_magic), %eax
         cmpl    $0x12345678, %eax
         jne     bogus_real_magic
 
         # for acpi_sleep=s3_bios
-        testb   $1, wakesym(video_flags)
+        testb   $1, bootsym(video_flags)
         jz      1f
         lcall   $0xc000, $3
         movw    %cs, %ax        # In case messed by BIOS
@@ -45,9 +49,9 @@ ENTRY(entry_S3)
         movw    %ax, %ss        # Need this? How to ret if clobbered?
 
 1:      # for acpi_sleep=s3_mode
-        testb   $2, wakesym(video_flags)
+        testb   $2, bootsym(video_flags)
         jz      1f
-        movw    wakesym(video_mode), %ax
+        movw    bootsym(video_mode), %ax
         call    mode_setw
 
 1:      # Show some progress if VGA is resumed
@@ -55,13 +59,19 @@ ENTRY(entry_S3)
         movw    %ax, %fs
         movw    $0x0e00 + 'L', %fs:(0x10)
 
-        lidt    wakesym(idt_48)
-        lgdt    wakesym(gdt_48)
+        lidt    bootsym(idt_48)
+        lgdt    bootsym(gdt_48)
 
         mov     $X86_CR0_PE, %eax
         mov     %eax, %cr0
 
-        ljmpl   $BOOT_CS32, $bootsym_rel(wakeup_32, 6)
+        /* Setup next address for long jump. */
+        mov     %ds, %eax
+        shl     $4, %eax
+        add     $bootsym(wakeup_64), %eax
+        movl    %eax, bootsym(.Lwakeup_64_jmp) + 1
+
+        ljmpl   $BOOT_CS32_BL, $bootsym(wakeup_32)
 
 # Setting of user mode (AX=mode ID) => CF=success
 mode_setw:
@@ -103,15 +113,19 @@ GLOBAL(video_flags)
 
 wakeup_32:
         /* Set up segment registers and initial stack for protected mode */
-        mov     $BOOT_DS, %eax
+        mov     $BOOT_DS_BL, %eax
         mov     %eax, %ds
+        mov     bootsym(trampoline_gdt)+BOOT_DS_BL+1, %ecx
+        shr     $8, %ecx
+        add     $bootsym(wakeup_stack), %ecx
+        mov     $BOOT_DS, %eax
         mov     %eax, %ss
-        mov     $bootsym_rel(wakeup_stack, 4, %esp)
+        mov     %ecx, %esp
 
         # check saved magic again
-        mov     $sym_offs(saved_magic),%eax
-        add     bootsym_rel(trampoline_xen_phys_start, 4, %eax)
-        mov     (%eax), %eax
+        mov     $abs_saved_magic, %eax
+        add     bootsym(trampoline_xen_phys_start), %eax
+        mov     %ss:(%eax), %eax
         cmp     $0x9abcdef0, %eax
         jne     bogus_saved_magic
         
@@ -122,13 +136,13 @@ wakeup_32:
         mov     %ecx, %cr4
 
         /* Load pagetable base register */
-        mov     $sym_offs(idle_pg_table),%eax
-        add     bootsym_rel(trampoline_xen_phys_start,4,%eax)
+        mov     $abs_idle_pg_table, %eax
+        add     bootsym(trampoline_xen_phys_start), %eax
         mov     %eax,%cr3
 
         /* Reapply IA32_MISC_ENABLE modifications from early_init_intel(). */
-        mov     bootsym_rel(trampoline_misc_enable_off, 4, %esi)
-        mov     bootsym_rel(trampoline_misc_enable_off + 4, 4, %edi)
+        mov     bootsym(trampoline_misc_enable_off), %esi
+        mov     bootsym(trampoline_misc_enable_off + 4), %edi
         mov     %esi, %eax
         or      %edi, %eax
         jz      1f
@@ -149,7 +163,7 @@ wakeup_32:
         /* Set up EFER (Extended Feature Enable Register). */
         movl    $MSR_EFER,%ecx
         rdmsr
-        or      bootsym_rel(trampoline_efer, 4, %eax)
+        or      bootsym(trampoline_efer), %eax
         wrmsr
 
         wbinvd
@@ -161,7 +175,11 @@ wakeup_32:
 1:
 
         /* Now in compatibility mode. Long-jump to 64-bit mode */
-        ljmp    $BOOT_CS64, $bootsym_rel(wakeup_64,6)
+        mov     $BOOT_DS, %ebx
+        mov     %ebx, %ds
+        mov     %ebx, %es
+.Lwakeup_64_jmp:
+        ljmpl   $BOOT_CS64, $0
 
 FUNC_LOCAL(bogus_saved_magic, 0)
         movw    $0x0e00 + 'S', 0xb8014
@@ -171,5 +189,5 @@ END(bogus_saved_magic)
         .code64
 wakeup_64:
         /* Jump to high mappings and the higher-level wakeup code. */
-        movabs  $s3_resume, %rbx
+        movabs  $(abs_s3_resume + XEN_VIRT_START), %rbx
         jmp     *%rbx

@@ -43,12 +43,12 @@ SECTIONS
          * Attention should be paid to pointers taking care of possible later
          * relocation.
          */
-        DECLARE_IMPORT(__trampoline_rel_start);
-        DECLARE_IMPORT(__trampoline_rel_stop);
-        DECLARE_IMPORT(__trampoline_seg_start);
-        DECLARE_IMPORT(__trampoline_seg_stop);
         DECLARE_IMPORT(trampoline_phys);
         DECLARE_IMPORT(boot_vid_info);
+        DECLARE_IMPORT(trampoline_start);
+        DECLARE_IMPORT(trampoline_end);
+        DECLARE_IMPORT(trampoline_gdt);
+        DECLARE_IMPORT(gdt_48);
         . = . + GAP;
         *(.text)
         *(.text.*)

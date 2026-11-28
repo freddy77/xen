@@ -168,5 +168,20 @@ extern uint8_t kbd_shift_flags;
 extern uint16_t boot_edid_caps;
 extern uint8_t boot_edid_info[128];
 
+extern struct __attribute__((packed)) {
+    uint16_t limit;
+    uint32_t base;
+} gdt_48;
+
+extern struct {
+    uint16_t limit1;
+    uint16_t base1;
+    uint8_t base2;
+    uint8_t access;
+    uint8_t flags:4;
+    uint8_t limit2:4;
+    uint8_t base3;
+} trampoline_gdt[];
+
 #endif /* !__ASSEMBLER__ */
 #endif /* X86_ASM_TRAMPOLINE_H */

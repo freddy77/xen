@@ -82,6 +82,13 @@ static void __init efi_arch_relocate_image(unsigned long delta)
             unsigned long addr = xen_phys_start + base_relocs->rva +
                                  (base_relocs->entries[i] & 0xfff);
 
+#ifdef CONFIG_DEBUG
+            char *pp = (char *) addr;
+
+            if ( pp >= trampoline_start && pp < trampoline_end )
+                blexit(L"Relocations in trampoline");
+#endif
+
             switch ( base_relocs->entries[i] >> 12 )
             {
             case PE_BASE_RELOC_ABS:
@@ -113,11 +120,6 @@ static void __init efi_arch_relocate_image(unsigned long delta)
 static void __init relocate_trampoline(unsigned long phys)
 {
     trampoline_phys = phys;
-
-    if ( !efi_enabled(EFI_LOADER) )
-        return;
-
-    reloc_trampoline64();
 }
 
 DEFINE_BRK(efi, MB(1));
@@ -252,7 +254,7 @@ static void __init noreturn efi_arch_post_exit_boot(void)
     u64 cr4 = XEN_MINIMAL_CR4 & ~X86_CR4_PGE, efer;
 
     efi_arch_relocate_image(__XEN_VIRT_START - xen_phys_start);
-    memcpy(_p(trampoline_phys), trampoline_start, cfg.size);
+    copy_trampoline64();
 
     /*
      * We're in physical mode right now (i.e. identity map), so a regular

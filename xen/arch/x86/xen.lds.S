@@ -230,13 +230,6 @@ SECTIONS
        *(.init.data)
        *(.init.data.rel)
        *(.init.data.rel.*)
-       . = ALIGN(4);
-       __trampoline_rel_start = .;
-       *(.trampoline_rel)
-       __trampoline_rel_stop = .;
-       __trampoline_seg_start = .;
-       *(.trampoline_seg)
-       __trampoline_seg_stop = .;
        /*
         * struct alt_inst entries. From the header (alternative.h):
         * "Alternative instructions for different CPU types or capabilities"
@@ -314,6 +307,11 @@ SECTIONS
        BSS_WITH_BRK
   } PHDR(text)
   _end = . ;
+
+  abs_idle_pg_table = ABSOLUTE(idle_pg_table - __XEN_VIRT_START);
+  abs_saved_magic = ABSOLUTE(saved_magic - __XEN_VIRT_START);
+  abs_s3_resume = ABSOLUTE(s3_resume - __XEN_VIRT_START);
+  abs___high_start = ABSOLUTE(__high_start - __XEN_VIRT_START);
 
   __2M_rwdata_end = ALIGN(SECTION_ALIGN);
 
