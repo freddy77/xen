@@ -794,6 +794,20 @@ static void __init efi_relocate_esrt(EFI_SYSTEM_TABLE *SystemTable)
     efi_bs->FreePool(memory_map);
 }
 
+static void __init trace(int line)
+{
+    char buf[32];
+    char *p = buf+32;
+    *--p = 0;
+    *--p = '\n';
+    do {
+        *--p = '0' + line %10;
+        line /= 10;
+    } while(line > 0);
+    for (; *p; ++p)
+        outb(*p, 0x402);
+}
+
 /*
  * Include architecture specific implementation here, which references the
  * static globals defined above.
@@ -1458,6 +1472,11 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
     bool kernel_verified = false;
     int dt_modules_found;
 
+    trace(__LINE__);
+    memcpy(trampoline_start, l_trampoline_start,
+           trampoline_end - trampoline_start);
+    trace(__LINE__);
+
     __set_bit(EFI_BOOT, &efi_flags);
     __set_bit(EFI_LOADER, &efi_flags);
 
@@ -1466,15 +1485,18 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
 #endif
 
     efi_init(ImageHandle, SystemTable);
+    trace(__LINE__);
 
     use_cfg_file = efi_arch_use_config_file(SystemTable);
 
+    trace(__LINE__);
     status = efi_bs->HandleProtocol(ImageHandle, &loaded_image_guid,
                                     (void **)&loaded_image);
     if ( status != EFI_SUCCESS )
         PrintErrMesg(L"No Loaded Image Protocol", status);
 
     efi_arch_load_addr_check(loaded_image);
+    trace(__LINE__);
 
     if ( use_cfg_file )
     {
@@ -1534,9 +1556,11 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
             efi_console_set_mode();
     }
 
+    trace(__LINE__);
     PrintStr(L"Xen " XEN_VERSION_STRING XEN_EXTRAVERSION
 	     " (c/s " XEN_CHANGESET ") EFI loader\r\n");
 
+    trace(__LINE__);
     efi_arch_relocate_image(0);
 
     if ( use_cfg_file )
@@ -1697,15 +1721,18 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
             efi_arch_edid(gop_handle);
         }
     }
+    trace(__LINE__);
 
     /* Get the number of boot modules specified on the DT or an error (<0) */
     dt_modules_found = efi_check_dt_boot(loaded_image);
 
+    trace(__LINE__);
     if ( dt_modules_found < 0 )
         /* efi_check_dt_boot throws some error */
         blexit(L"Error processing boot modules on DT.");
 
     /* Check if at least one of Dom0 or DomU(s) is specified */
+    trace(__LINE__);
     if ( !dt_modules_found && !kernel.ptr )
         blexit(L"No initial domain kernel specified.");
 
@@ -1714,33 +1741,43 @@ void EFIAPI __init noreturn efi_start(EFI_HANDLE ImageHandle,
      * device tree through the efi_check_dt_boot function, in this stage
      * verify it.
      */
+    trace(__LINE__);
     if ( kernel.ptr && !kernel_verified )
         efi_verify_kernel(ImageHandle);
 
+    trace(__LINE__);
     efi_arch_edd();
 
+    trace(__LINE__);
     efi_arch_cpu();
 
     efi_tables();
+    trace(__LINE__);
 
     /* Collect PCI ROM contents. */
     setup_efi_pci();
+    trace(__LINE__);
 
     /* Get snapshot of variable store parameters. */
     efi_variables();
+    trace(__LINE__);
 
     /* Collect Apple device properties, if any. */
     efi_get_apple_properties();
 
     efi_arch_memory_setup();
 
+    trace(__LINE__);
     if ( gop )
         efi_set_gop_mode(gop, gop_mode);
 
+    trace(__LINE__);
     efi_relocate_esrt(SystemTable);
 
+    trace(__LINE__);
     efi_exit_boot(ImageHandle, SystemTable);
 
+    trace(__LINE__);
     efi_arch_post_exit_boot(); /* Doesn't return. */
 }
 

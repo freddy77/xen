@@ -144,9 +144,9 @@ multiboot2_header:
 
         .word   0
 gdt_boot_descr:
-        .word   .Ltrampoline_gdt_end - trampoline_gdt - 1
+        .word   .Ltrampoline_gdt_end - l_trampoline_gdt - 1
 gdt_boot_base:
-        .long   sym_offs(trampoline_gdt)
+        .long   sym_offs(l_trampoline_gdt)
         .long   0 /* Needed for 64-bit lgdt */
 
 vga_text_buffer:
@@ -509,6 +509,26 @@ trampoline_bios_setup:
 
 trampoline_setup:
         /* Called for Mutiboot entry, including MB2+EFI. */
+        mov     $0x402, %dx
+        mov     $0x41, %al
+        outb    %al, %dx
+        outb    %al, %dx
+        outb    %al, %dx
+        outb    %al, %dx
+        outb    %al, %dx
+        outb    %al, %dx
+        outb    %al, %dx
+        outb    %al, %dx
+
+        /* Copy bootstrap trampoline to R/W area. */
+        movb    sym_esi(skip_realmode), %dl
+        push    %esi
+        lea     sym_esi(trampoline_start), %edi
+        lea     sym_esi(l_trampoline_start), %esi
+        mov     $((l_trampoline_end - l_trampoline_start) / 4),%ecx
+        rep movsl
+        pop     %esi
+        movb    %dl, sym_esi(skip_realmode)
 
         /* Save Xen image load base address for later use. */
         mov     %esi, sym_esi(xen_phys_start)
@@ -700,16 +720,24 @@ trampoline_setup:
         /* Switch to low-memory stack which lives at the end of trampoline region. */
         mov     sym_esi(trampoline_phys), %edi
         lea     TRAMPOLINE_SIZE(%edi), %esp
-        lea     trampoline_boot_cpu_entry-trampoline_start(%edi),%eax
+        lea     trampoline_boot_cpu_entry-l_trampoline_start(%edi),%eax
         pushl   $BOOT_CS32
         push    %eax
 
         /* Jump into the relocated trampoline. */
         lret
 
+        .section .init.data.trampoline, "aw", @progbits
+        .align CONFIG_FUNCTION_ALIGNMENT, CODE_FILL
+GLOBAL(trampoline_start)
+
         .section .init.text, "ax", @progbits
-ENTRY(trampoline_start)
+ENTRY(l_trampoline_start)
 #include "trampoline.S"
-ENTRY(trampoline_end)
+ENTRY(l_trampoline_end)
+
+        .section .init.data.trampoline, "aw", @progbits
+        .org trampoline_start + (l_trampoline_end - l_trampoline_start)
+GLOBAL(trampoline_end)
 
 #include "x86_64.S"

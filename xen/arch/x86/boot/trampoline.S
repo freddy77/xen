@@ -17,8 +17,16 @@
  */
 
 /* NB. bootsym() is usable in real mode, via BOOT_PSEUDORM_DS or via BOOT_DS_BL. */
+/* The weird multiplication if to avoid mix between sections. */
 #undef bootsym
-#define bootsym(s) ((s)-trampoline_start)
+#define bootsym(s) (((s)-l_trampoline_start) * 1)
+
+#define GLOBAL_COPY(sym) \
+        l_ ## sym: ; \
+        .pushsection .init.data.trampoline, "aw", @progbits; \
+        .org trampoline_start + (l_ ## sym - l_trampoline_start); \
+        GLOBAL(sym); \
+        .popsection
 
 /* Start of the permanent trampoline code. */
 
@@ -30,14 +38,14 @@
  *
  * It is entered in Real Mode, with %cs = entry_SIPI16 >> 4 and %ip = 0.
  */
-GLOBAL(entry_SIPI16)
+GLOBAL_COPY(entry_SIPI16)
         mov     %cs,%ax
         mov     %ax,%ds
-        movb    $0xA5,bootsym(trampoline_cpu_started)
+        movb    $0xA5,bootsym(l_trampoline_cpu_started)
         cld
         cli
         lidt    bootsym(idt_48)
-        lgdt    bootsym(gdt_48)
+        lgdt    bootsym(l_gdt_48)
         mov     $X86_CR0_PE, %ebx         # EBX != 0 indicates we are an AP
         mov     %ebx, %cr0                # Alias with CR0.PE for brevity
 
@@ -50,7 +58,7 @@ trampoline_protmode_entry:
         /* Set up a few descriptors: on entry only CS is guaranteed good. */
         mov     $BOOT_DS_BL, %eax
         mov     %eax, %ds
-        mov     bootsym(trampoline_gdt)+BOOT_DS_BL+1, %eax
+        mov     bootsym(l_trampoline_gdt)+BOOT_DS_BL+1, %eax
         shr     $8, %eax
         lea     bootsym(start64)(%eax), %ecx
         mov     %ecx, bootsym(.Lstart64_jmp) + 1
@@ -64,12 +72,12 @@ trampoline_protmode_entry:
 
         /* Load pagetable base register. */
         mov     $abs_idle_pg_table, %eax
-        add     bootsym(trampoline_xen_phys_start), %eax
+        add     bootsym(l_trampoline_xen_phys_start), %eax
         mov     %eax,%cr3
 
         /* Adjust IA32_MISC_ENABLE if needed (for NX enabling below). */
-        mov     bootsym(trampoline_misc_enable_off), %esi
-        mov     bootsym(trampoline_misc_enable_off+4), %edi
+        mov     bootsym(l_trampoline_misc_enable_off), %esi
+        mov     bootsym(l_trampoline_misc_enable_off+4), %edi
         mov     %esi,%eax
         or      %edi,%eax
         jz      1f
@@ -90,7 +98,7 @@ trampoline_protmode_entry:
         /* Set up EFER (Extended Feature Enable Register). */
         movl    $MSR_EFER,%ecx
         rdmsr
-        or      bootsym(trampoline_efer), %eax
+        or      bootsym(l_trampoline_efer), %eax
         wrmsr
 
         mov     $(X86_CR0_PG | X86_CR0_AM | X86_CR0_WP | X86_CR0_NE |\
@@ -117,10 +125,10 @@ start64:
         .word   0
 idt_48: .word   0, 0, 0 # base = limit = 0
 
-GLOBAL(trampoline_gdt)
+GLOBAL_COPY(trampoline_gdt)
         .word   0                  /* 0x0000: unused (reused for GDTR) */
-GLOBAL(gdt_48)
-        .word   .Ltrampoline_gdt_end - trampoline_gdt - 1
+GLOBAL_COPY(gdt_48)
+        .word   .Ltrampoline_gdt_end - l_trampoline_gdt - 1
         .long   0
 
         .quad   0x00cf9b000000ffff /* 0x0008: ring 0 code, 32-bit mode */
@@ -132,21 +140,21 @@ GLOBAL(gdt_48)
         .quad   0x00cf9b000001ffff /* 0x0038: ring 0 code, 32-bit mode @ BOOT_TRAMPOLINE */
 .Ltrampoline_gdt_end:
 
-GLOBAL(trampoline_misc_enable_off)
+GLOBAL_COPY(trampoline_misc_enable_off)
         .quad   0
 
 /* EFER OR-mask for boot paths.  SCE conditional on PV support, NX added when available. */
-GLOBAL(trampoline_efer)
+GLOBAL_COPY(trampoline_efer)
         .long   EFER_LME | (EFER_SCE * IS_ENABLED(CONFIG_PV)) | \
                 (EFER_NXE * IS_ENABLED(CONFIG_REQUIRE_NX))
 
-GLOBAL(trampoline_xen_phys_start)
+GLOBAL_COPY(trampoline_xen_phys_start)
         .long   0
 
-GLOBAL(trampoline_cpu_started)
+GLOBAL_COPY(trampoline_cpu_started)
         .byte   0
 
-LABEL(trampoline_perm_end, 0)
+GLOBAL_COPY(trampoline_perm_end)
 
 /* From here on early boot only. */
 
@@ -158,7 +166,7 @@ trampoline_boot_cpu_entry:
         sub     $bootsym(1b), %ebx
 
         /* Switch to relocated trampoline GDT. */
-        lgdt    bootsym(gdt_48)(%ebx)
+        lgdt    bootsym(l_gdt_48)(%ebx)
 
         mov     $BOOT_DS_BL, %eax
         mov     %eax, %ds
@@ -183,7 +191,7 @@ trampoline_boot_cpu_entry:
 1:      mov     %eax,%cr0                 # CR0.PE = 0 (leave protected mode)
 
         /* Load proper real-mode values into %cs, %ds, %es and %ss. */
-        mov     bootsym(trampoline_gdt)+BOOT_DS_BL+1, %eax
+        mov     bootsym(l_trampoline_gdt)+BOOT_DS_BL+1, %eax
         shr     $12, %eax
         pushw   %ax
         pushw   $bootsym(1f)
@@ -225,14 +233,14 @@ trampoline_boot_cpu_entry:
 
         mov     $0x0200,%ax
         int     $0x16
-        mov     %al,bootsym(kbd_shift_flags)
+        mov     %al,bootsym(l_kbd_shift_flags)
 
         /* Disable irqs before returning to protected mode. */
         cli
 
         /* Reset GDT and IDT. Some BIOSes clobber GDTR. */
         lidt    bootsym(idt_48)
-        lgdt    bootsym(gdt_48)
+        lgdt    bootsym(l_gdt_48)
 
         /* Enter protected mode, and flush insn queue. */
         mov     $X86_CR0_PE, %eax
@@ -274,7 +282,7 @@ vesa_size:
         .word   0,0,0                           /* width x depth x height */
 #endif
 
-GLOBAL(kbd_shift_flags)
+GLOBAL_COPY(kbd_shift_flags)
         .byte   0
 
 rm_idt: .word   256*4-1, 0, 0

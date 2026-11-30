@@ -4,7 +4,7 @@
  * The first page of trampoline is permanent, the rest boot-time only.  Reuse
  * the boot logic in the first trampoline page as the stack for S3 wakeup.
  */
-        .equ    wakeup_stack, trampoline_start + PAGE_SIZE
+        .equ    wakeup_stack, l_trampoline_start + PAGE_SIZE
         .local  wakeup_stack
 
 /*
@@ -41,7 +41,7 @@ ENTRY(entry_S3)
         jne     bogus_real_magic
 
         # for acpi_sleep=s3_bios
-        testb   $1, bootsym(video_flags)
+        testb   $1, bootsym(l_video_flags)
         jz      1f
         lcall   $0xc000, $3
         movw    %cs, %ax        # In case messed by BIOS
@@ -49,7 +49,7 @@ ENTRY(entry_S3)
         movw    %ax, %ss        # Need this? How to ret if clobbered?
 
 1:      # for acpi_sleep=s3_mode
-        testb   $2, bootsym(video_flags)
+        testb   $2, bootsym(l_video_flags)
         jz      1f
         movw    bootsym(video_mode), %ax
         call    mode_setw
@@ -60,7 +60,7 @@ ENTRY(entry_S3)
         movw    $0x0e00 + 'L', %fs:(0x10)
 
         lidt    bootsym(idt_48)
-        lgdt    bootsym(gdt_48)
+        lgdt    bootsym(l_gdt_48)
 
         mov     $X86_CR0_PE, %eax
         mov     %eax, %cr0
@@ -103,7 +103,7 @@ bogus_real_magic:
         .align 4
 real_magic:     .long 0x12345678
 video_mode:     .word 0
-GLOBAL(video_flags)
+GLOBAL_COPY(video_flags)
         .byte 0
 
         .code32
@@ -115,7 +115,7 @@ wakeup_32:
         /* Set up segment registers and initial stack for protected mode */
         mov     $BOOT_DS_BL, %eax
         mov     %eax, %ds
-        mov     bootsym(trampoline_gdt)+BOOT_DS_BL+1, %ecx
+        mov     bootsym(l_trampoline_gdt)+BOOT_DS_BL+1, %ecx
         shr     $8, %ecx
         add     $bootsym(wakeup_stack), %ecx
         mov     $BOOT_DS, %eax
@@ -124,7 +124,7 @@ wakeup_32:
 
         # check saved magic again
         mov     $abs_saved_magic, %eax
-        add     bootsym(trampoline_xen_phys_start), %eax
+        add     bootsym(l_trampoline_xen_phys_start), %eax
         mov     %ss:(%eax), %eax
         cmp     $0x9abcdef0, %eax
         jne     bogus_saved_magic
@@ -137,12 +137,12 @@ wakeup_32:
 
         /* Load pagetable base register */
         mov     $abs_idle_pg_table, %eax
-        add     bootsym(trampoline_xen_phys_start), %eax
+        add     bootsym(l_trampoline_xen_phys_start), %eax
         mov     %eax,%cr3
 
         /* Reapply IA32_MISC_ENABLE modifications from early_init_intel(). */
-        mov     bootsym(trampoline_misc_enable_off), %esi
-        mov     bootsym(trampoline_misc_enable_off + 4), %edi
+        mov     bootsym(l_trampoline_misc_enable_off), %esi
+        mov     bootsym(l_trampoline_misc_enable_off + 4), %edi
         mov     %esi, %eax
         or      %edi, %eax
         jz      1f
@@ -163,7 +163,7 @@ wakeup_32:
         /* Set up EFER (Extended Feature Enable Register). */
         movl    $MSR_EFER,%ecx
         rdmsr
-        or      bootsym(trampoline_efer), %eax
+        or      bootsym(l_trampoline_efer), %eax
         wrmsr
 
         wbinvd

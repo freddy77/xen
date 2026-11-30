@@ -16,7 +16,7 @@
 #include "video.h"
 
 /* Scratch space layout: trampoline_end to trampoline_end+0x1000. */
-#define modelist       bootsym(trampoline_end)   /* 2kB (256 entries) */
+#define modelist       bootsym(l_trampoline_end) /* 2kB (256 entries) */
 #define vesa_glob_info (modelist + 0x800)        /* 1kB */
 #define vesa_mode_info (vesa_glob_info + 0x400)  /* 1kB */
 
@@ -26,7 +26,7 @@
 /* Force 400 scan lines for standard modes (hack to fix bad BIOS behaviour */
 #undef CONFIG_VIDEO_400_HACK
 
-#define _param(param) bootsym(boot_vid_info)+(param)
+#define _param(param) bootsym(l_boot_vid_info)+(param)
 
 video:  xorw    %ax, %ax
         movw    %ax, %gs        # GS is zero
@@ -889,7 +889,7 @@ store_edid:
         pushw   %di
 
         movb    bootsym(opt_edid), %al
-        cmpw    $0x1313, bootsym(boot_edid_caps) # Data already retrieved?
+        cmpw    $0x1313, bootsym(l_boot_edid_caps) # Data already retrieved?
         je      .Lcheck_edid
         cmpb    $2, %al                 # EDID forced on cmdline (edid=force)?
         jne     .Lno_edid
@@ -918,7 +918,7 @@ store_edid:
         cmpw    $0x004f, %ax            # Call failed?
         jne     .Lno_edid
 
-        movw    %bx, bootsym(boot_edid_caps)
+        movw    %bx, bootsym(l_boot_edid_caps)
 
         cmpb    $2, bootsym(opt_edid)   # EDID forced on cmdline (edid=force)?
         je      .Lforce_edid
@@ -934,7 +934,7 @@ store_edid:
         movw    $0x01, %bx
         xorw    %cx, %cx
         xorw    %dx, %dx
-        movw    $bootsym(boot_edid_info), %di
+        movw    $bootsym(l_boot_edid_info), %di
         int     $0x10
 
 .Lno_edid:
@@ -993,14 +993,14 @@ name_bann:      .asciz  "Video adapter: "
                 .p2align 1
 force_size:     .word   0       # Use this size instead of the one in BIOS vars
 
-GLOBAL(boot_vid_info)
+GLOBAL_COPY(boot_vid_info)
         .byte   0, 0    /* orig_x, orig_y */
         .byte   3       /* text mode 3    */
         .byte   80, 25  /* 80x25          */
         .byte   1       /* isVGA          */
         .word   16      /* 8x16 font      */
-        .space  BVI_size - (. - boot_vid_info)
-GLOBAL(boot_edid_info)
+        .space  BVI_size - (. - l_boot_vid_info)
+GLOBAL_COPY(boot_edid_info)
         .fill   128,1,0x13
-GLOBAL(boot_edid_caps)
+GLOBAL_COPY(boot_edid_caps)
         .word   0x1313

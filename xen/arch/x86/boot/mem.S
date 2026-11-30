@@ -5,7 +5,7 @@
 
 get_memory_map:
         xorl    %ebx, %ebx                      # continuation counter
-        movw    $bootsym(bios_e820map), %di     # point into the whitelist
+        movw    $bootsym(l_bios_e820map), %di   # point into the whitelist
                                                 # so we can have the bios
                                                 # directly write into it.
 
@@ -20,8 +20,8 @@ get_memory_map:
         cmpl    $SMAP,%eax                      # check the return is `SMAP'
         jne     .Ldone
 
-        incw    bootsym(bios_e820nr)
-        cmpw    $E820_BIOS_MAX, bootsym(bios_e820nr) # up to this many entries
+        incw    bootsym(l_bios_e820nr)
+        cmpw    $E820_BIOS_MAX, bootsym(l_bios_e820nr) # up to this many entries
         jae     .Ldone
 
         addw    $20,%di
@@ -32,7 +32,7 @@ get_memory_map:
         ret
 
         .align  4
-GLOBAL(bios_e820map)
+GLOBAL_COPY(bios_e820map)
         .fill   E820_BIOS_MAX*20,1,0
-GLOBAL(bios_e820nr)
+GLOBAL_COPY(bios_e820nr)
         .long   0

@@ -107,6 +107,7 @@
  */
 /* SAF-0-safe */
 extern char trampoline_start[], trampoline_end[];
+extern char l_trampoline_start[], l_trampoline_end[];
 
 /*
  * The physical address of trampoline_start[] in low memory.  It must be below
